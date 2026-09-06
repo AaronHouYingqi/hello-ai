@@ -80,8 +80,9 @@ class TransformerModel(nn.Module):
 # 2. 辅助函数：生成掩码
 # --------------------------
 def generate_square_subsequent_mask(sz):
-    """生成上三角掩码，用于解码器自注意力，防止看到未来信息"""
-    mask = torch.triu(torch.ones(sz, sz) * float('-inf'), diagonal=1)
+    """生成上三角掩码，用于解码器自注意力，防止看到未来信息。
+    bool 类型（True 表示屏蔽），与 key_padding_mask 的类型保持一致。"""
+    mask = torch.triu(torch.ones(sz, sz, dtype=torch.bool), diagonal=1)
     return mask
 
 # --------------------------
