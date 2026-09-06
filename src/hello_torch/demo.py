@@ -12,11 +12,12 @@
 该示例可直接运行，但在实际大模型训练中，需使用更大规模的数据、分布式训练、混合精度等技术，这里仅作为基础框架演示。
 """
 
+import math
+import random
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
-import math
-import random
 
 # 设置随机种子，保证可复现性
 torch.manual_seed(42)
@@ -27,24 +28,38 @@ random.seed(42)
 # --------------------------
 class PositionalEncoding(nn.Module):
     """位置编码，为输入序列加入位置信息"""
+
     def __init__(self, d_model, max_len=5000):
         super().__init__()
         pe = torch.zeros(max_len, d_model)
         position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
-        div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
+        div_term = torch.exp(
+            torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model)
+        )
         pe[:, 0::2] = torch.sin(position * div_term)
         pe[:, 1::2] = torch.cos(position * div_term)
         pe = pe.unsqueeze(0)  # 形状 (1, max_len, d_model)
-        self.register_buffer('pe', pe)
+        self.register_buffer("pe", pe)
 
     def forward(self, x):
         # x: (batch_size, seq_len, d_model)
-        return x + self.pe[:, :x.size(1), :]
+        return x + self.pe[:, : x.size(1), :]
+
 
 class TransformerModel(nn.Module):
     """基于 PyTorch 内置 Transformer 的 seq2seq 模型"""
-    def __init__(self, src_vocab_size, tgt_vocab_size, d_model=512, nhead=8,
-                 num_encoder_layers=6, num_decoder_layers=6, dim_feedforward=2048, dropout=0.1):
+
+    def __init__(
+        self,
+        src_vocab_size,
+        tgt_vocab_size,
+        d_model=512,
+        nhead=8,
+        num_encoder_layers=6,
+        num_decoder_layers=6,
+        dim_feedforward=2048,
+        dropout=0.1,
+    ):
         super().__init__()
         self.d_model = d_model
         self.src_embedding = nn.Embedding(src_vocab_size, d_model)
@@ -57,24 +72,35 @@ class TransformerModel(nn.Module):
             num_decoder_layers=num_decoder_layers,
             dim_feedforward=dim_feedforward,
             dropout=dropout,
-            batch_first=True  # 使用 batch_first 便于理解
+            batch_first=True,  # 使用 batch_first 便于理解
         )
         self.fc_out = nn.Linear(d_model, tgt_vocab_size)
 
-    def forward(self, src, tgt, src_mask=None, tgt_mask=None,
-                src_padding_mask=None, tgt_padding_mask=None, memory_key_padding_mask=None):
+    def forward(
+        self,
+        src,
+        tgt,
+        src_mask=None,
+        tgt_mask=None,
+        src_padding_mask=None,
+        tgt_padding_mask=None,
+        memory_key_padding_mask=None,
+    ):
         # src: (batch_size, src_seq_len)
         # tgt: (batch_size, tgt_seq_len)
         src_emb = self.pos_encoder(self.src_embedding(src) * math.sqrt(self.d_model))
         tgt_emb = self.pos_encoder(self.tgt_embedding(tgt) * math.sqrt(self.d_model))
         output = self.transformer(
-            src=src_emb, tgt=tgt_emb,
-            src_mask=src_mask, tgt_mask=tgt_mask,
+            src=src_emb,
+            tgt=tgt_emb,
+            src_mask=src_mask,
+            tgt_mask=tgt_mask,
             src_key_padding_mask=src_padding_mask,
             tgt_key_padding_mask=tgt_padding_mask,
-            memory_key_padding_mask=memory_key_padding_mask
+            memory_key_padding_mask=memory_key_padding_mask,
         )
         return self.fc_out(output)  # (batch_size, tgt_seq_len, tgt_vocab_size)
+
 
 # --------------------------
 # 2. 辅助函数：生成掩码
@@ -85,12 +111,13 @@ def generate_square_subsequent_mask(sz):
     mask = torch.triu(torch.ones(sz, sz, dtype=torch.bool), diagonal=1)
     return mask
 
+
 # --------------------------
 # 3. 准备模拟数据
 # --------------------------
 SRC_VOCAB_SIZE = 100
 TGT_VOCAB_SIZE = 100
-D_MODEL = 128          # 减小模型尺寸以便快速演示
+D_MODEL = 128  # 减小模型尺寸以便快速演示
 NHEAD = 4
 NUM_ENCODER_LAYERS = 2
 NUM_DECODER_LAYERS = 2
@@ -105,6 +132,7 @@ NUM_EPOCHS = 5
 src_data = torch.randint(1, SRC_VOCAB_SIZE, (1000, SRC_SEQ_LEN))  # 1000个样本
 tgt_data = torch.randint(1, TGT_VOCAB_SIZE, (1000, TGT_SEQ_LEN))
 
+
 # 构造 DataLoader（简单示例直接按批次切片）
 def get_batch(batch_size):
     indices = torch.randint(0, src_data.size(0), (batch_size,))
@@ -112,10 +140,11 @@ def get_batch(batch_size):
     tgt_batch = tgt_data[indices]
     return src_batch, tgt_batch
 
+
 # --------------------------
 # 4. 初始化模型、损失函数、优化器
 # --------------------------
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model = TransformerModel(
     src_vocab_size=SRC_VOCAB_SIZE,
     tgt_vocab_size=TGT_VOCAB_SIZE,
@@ -124,7 +153,7 @@ model = TransformerModel(
     num_encoder_layers=NUM_ENCODER_LAYERS,
     num_decoder_layers=NUM_DECODER_LAYERS,
     dim_feedforward=DIM_FEEDFORWARD,
-    dropout=DROPOUT
+    dropout=DROPOUT,
 ).to(device)
 
 criterion = nn.CrossEntropyLoss(ignore_index=0)  # 假设0为填充符
@@ -153,11 +182,15 @@ for epoch in range(NUM_EPOCHS):
 
         # 前向传播
         optimizer.zero_grad()
-        output = model(src_batch, tgt_input,
-                       src_mask=None, tgt_mask=tgt_mask,
-                       src_padding_mask=src_padding_mask,
-                       tgt_padding_mask=tgt_padding_mask,
-                       memory_key_padding_mask=src_padding_mask)
+        output = model(
+            src_batch,
+            tgt_input,
+            src_mask=None,
+            tgt_mask=tgt_mask,
+            src_padding_mask=src_padding_mask,
+            tgt_padding_mask=tgt_padding_mask,
+            memory_key_padding_mask=src_padding_mask,
+        )
         # output: (batch_size, tgt_seq_len-1, tgt_vocab_size)
         output = output.reshape(-1, TGT_VOCAB_SIZE)
         tgt_output = tgt_output.reshape(-1)
@@ -170,14 +203,15 @@ for epoch in range(NUM_EPOCHS):
         total_loss += loss.item()
 
     avg_loss = total_loss / num_batches
-    print(f"Epoch {epoch+1}/{NUM_EPOCHS}, Average Loss: {avg_loss:.4f}")
+    print(f"Epoch {epoch + 1}/{NUM_EPOCHS}, Average Loss: {avg_loss:.4f}")
 
 print("训练完成！")
+
 
 # --------------------------
 # 6. 推理（生成）函数
 # --------------------------
-def greedy_decode(model, src, max_len, start_symbol=0, end_symbol=1, device='cpu'):
+def greedy_decode(model, src, max_len, start_symbol=0, end_symbol=1, device="cpu"):
     """
     使用贪心解码生成目标序列
     src: (1, src_seq_len) 单个源序列
@@ -189,7 +223,7 @@ def greedy_decode(model, src, max_len, start_symbol=0, end_symbol=1, device='cpu
     # 编码器输出（记忆）
     memory = model.transformer.encoder(
         model.pos_encoder(model.src_embedding(src) * math.sqrt(model.d_model)),
-        src_key_padding_mask=src_padding_mask
+        src_key_padding_mask=src_padding_mask,
     )
 
     # 解码器输入起始符
@@ -202,7 +236,7 @@ def greedy_decode(model, src, max_len, start_symbol=0, end_symbol=1, device='cpu
             tgt=tgt_emb,
             memory=memory,
             tgt_mask=tgt_mask,
-            memory_key_padding_mask=src_padding_mask
+            memory_key_padding_mask=src_padding_mask,
         )
         prob = model.fc_out(out[:, -1, :])  # 取最后一个时间步的输出
         _, next_word = torch.max(prob, dim=1)
@@ -214,6 +248,7 @@ def greedy_decode(model, src, max_len, start_symbol=0, end_symbol=1, device='cpu
             break
 
     return ys.squeeze(0).tolist()
+
 
 # 测试推理
 model.eval()
